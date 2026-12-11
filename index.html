@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The browser may only talk to these hosts: this site, OpenStreetMap's Overpass server and Google's Maps and Places servers. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com; connect-src 'self' https://overpass-api.de https://*.googleapis.com https://*.google.com https://*.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; worker-src 'self' blob:; frame-src https://*.google.com; manifest-src 'self'">
+<title>Dine-out picker</title>
+<meta name="description" content="Picks three veg-first restaurants by time, outing and occasion. Runs on your phone with no AI; your history stays on the device.">
+<meta name="theme-color" content="#14532d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dine-out">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* VOICE: a calm, trustworthy pocket tool. IDEA: a restaurant order pad with three tickets.
+   PICTURE: the three pick tickets themselves. COLOUR: curry-leaf green, turmeric accent, paper ground.
+   TYPE: system sans (no web fonts, so no extra outbound request). LAYOUT: one column, tabs at the bottom. */
+:root{color-scheme:light dark;--bg:light-dark(#f7f5ef,#0f1411);--card:light-dark(#ffffff,#18201b);--ink:light-dark(#18211b,#e9efe9);--muted:light-dark(#5c6a60,#9fb0a4);
+--line:light-dark(#e3e0d6,#2a352d);--green:light-dark(#14532d,#6fd394);--leaf:light-dark(#1f7a44,#4fbf7a);--turmeric:#e0a100;--warn:light-dark(#9a3412,#fdba74)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;
+padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(76px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
+header{padding:20px 18px 6px}
+header h1{margin:0;font-size:28px;line-height:1.1;color:var(--green);letter-spacing:-.01em}
+header p{margin:4px 0 0;color:var(--muted);font-size:14px}
+main{max-width:640px;margin:0 auto}
+.tab{padding:8px 16px 24px}
+h2{font-size:20px;margin:18px 0 8px}
+.rh{font-size:15px;font-weight:600;color:var(--muted);margin:18px 0 10px}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+input,select,textarea,button{font:inherit;font-size:16px}
+input[type=text],input[type=datetime-local],input[type=date],input[type=number],input[type=password],select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--turmeric);outline-offset:2px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{margin:0;font-weight:500}
+.chips input{position:absolute;opacity:0}
+.chips span{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);cursor:pointer}
+.chips input:checked+span{background:var(--green);border-color:var(--green);color:light-dark(#fff,#0f1411)}
+.chips input:focus-visible+span{outline:3px solid var(--turmeric)}
+button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.primary{width:100%;margin-top:18px;background:var(--green);border-color:var(--green);color:light-dark(#fff,#0f1411);font-weight:700;font-size:17px;min-height:52px}
+button.ghost{background:transparent;color:var(--muted)}
+button:disabled{opacity:.6}
+.check{display:flex;gap:10px;align-items:center;font-weight:500}
+.check input{width:22px;height:22px}
+.muted{color:var(--muted)}.small{font-size:13px}
+.note{background:light-dark(#fff7e0,#2a2410);border:1px solid light-dark(#f2dc9b,#4a3f17);padding:10px 12px;border-radius:12px;font-size:14px}
+.warn{color:var(--warn)}
+.pick{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 1px 0 var(--line),0 8px 24px -18px rgba(0,0,0,.35);position:relative}
+.pick::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:4px;border-radius:0 4px 4px 0;background:var(--leaf)}
+.ph{display:flex;gap:12px;align-items:flex-start}
+.num{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--turmeric);color:#1b1400;font-weight:800}
+.slot{font-size:13px;font-weight:700;color:var(--leaf);text-transform:none}
+.pick h3{margin:2px 0 2px;font-size:20px;line-height:1.2}
+.line{margin:10px 0 4px;font-size:15px}
+.why{margin:4px 0;font-size:14px;color:var(--muted)}
+.links{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 4px;font-size:14px;align-items:center}
+.links a{color:var(--green);font-weight:600}
+.acts,.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.acts button,.row button{font-size:14px;min-height:40px;padding:0 12px}
+.attr{font-size:12px;color:var(--muted);margin-top:14px}
+details.all{margin-top:16px}
+details summary{cursor:pointer;color:var(--green);font-weight:600;min-height:44px;display:flex;align-items:center}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.r,th.r{text-align:right;white-space:nowrap}
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.badge{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--line)}
+.v-love{background:#1f7a44;color:#fff}.v-skip{background:#9a3412;color:#fff}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{border:0;border-radius:0;background:transparent;min-height:60px;font-size:15px;color:var(--muted)}
+nav button[aria-current=page]{color:var(--green);font-weight:700;box-shadow:inset 0 3px 0 var(--green)}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:end center;z-index:10;padding:12px}
+.dlg[hidden]{display:none}
+.dlg form{width:min(560px,100%);background:var(--card);border-radius:18px;padding:18px;margin-bottom:env(safe-area-inset-bottom)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;max-width:90vw}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:12px 0}
+@media (prefers-reduced-motion:no-preference){.pick{animation:rise .35s ease-out both}.pick:nth-of-type(2){animation-delay:.06s}.pick:nth-of-type(3){animation-delay:.12s}@keyframes rise{from{opacity:0;transform:translateY(8px)}}}
+</style>
+</head>
+<body>
+<header><h1>Dine-out picker</h1><p>Three veg-first places for one outing. Scored on this phone, no AI.</p></header>
+<main>
+<section id="pick" class="tab">
+  <div id="firstRun" class="note" hidden>Start in Settings: save Home (or an area) and, for ratings, a Google key. Everything stays on this phone.</div>
+  <form id="form">
+    <div class="grid2">
+      <div><label for="where">From</label><select id="where"></select></div>
+      <div><label for="when">When <span id="slotNote" class="muted small"></span></label><input id="when" type="datetime-local" required></div>
+    </div>
+    <label>Kind of outing</label>
+    <div class="chips" role="radiogroup" aria-label="Kind of outing">
+      <label><input type="radio" name="mode" value="meal" checked><span>Proper meal</span></label>
+      <label><input type="radio" name="mode" value="quick"><span>Quick bite</span></label>
+      <label><input type="radio" name="mode" value="cafe"><span>Cafe hangout</span></label>
+      <label><input type="radio" name="mode" value="drinks"><span>Drinks and food</span></label>
+      <label><input type="radio" name="mode" value="dessert"><span>Dessert run</span></label>
+    </div>
+    <div class="grid2">
+      <div><label for="occasion">Occasion</label><select id="occasion"></select></div>
+      <div><label for="group">People</label><input id="group" type="number" min="1" max="30" value="2" inputmode="numeric"></div>
+    </div>
+    <div class="grid2">
+      <div><label for="mood">Mood</label><select id="mood"><option value="new">New places (one regular allowed)</option><option value="newonly">New only</option><option value="familiar">My regulars</option></select></div>
+      <div><label for="cuisine">Cuisine</label><select id="cuisine"></select></div>
+    </div>
+    <label for="craving">Craving <span class="muted small">(optional, like "dosa" or "dim sum")</span></label>
+    <input id="craving" type="text" autocomplete="off" placeholder="Anything">
+    <label class="check"><input id="allowRecent" type="checkbox"> Show places suggested in the last 14 days</label>
+    <button id="go" class="primary" type="submit">Find three places</button>
+  </form>
+  <div id="results"></div>
+</section>
+
+<section id="tracker" class="tab" hidden>
+  <h2>Been</h2>
+  <p id="famStats" class="muted small"></p>
+  <ul id="beenList" class="list"></ul>
+  <h2>Want to go</h2>
+  <ul id="wantList" class="list"></ul>
+  <form id="manual" class="card">
+    <strong>Add a place</strong>
+    <label for="mName">Name</label><input id="mName" type="text" required>
+    <div class="grid2">
+      <div><label for="mList">List</label><select id="mList"><option value="want">Want to go</option><option value="been">Been</option></select></div>
+      <div><label for="mFam">Cuisine</label><select id="mFam"></select></div>
+    </div>
+    <label for="mWhy">Why or who suggested <span class="muted small">(optional)</span></label><input id="mWhy" type="text">
+    <button type="submit" class="primary">Add</button>
+  </form>
+  <div class="card">
+    <strong>Backup</strong>
+    <p class="small muted">Your lists live only in this app on this phone. Export now and then to Files or iCloud Drive.</p>
+    <label class="check"><input id="exKey" type="checkbox"> Include my Google key in the file</label>
+    <div class="row"><button id="export" type="button">Export backup</button><label class="small" style="margin:0">Import backup <input id="import" type="file" accept="application/json,.json"></label></div>
+  </div>
+</section>
+
+<section id="settings" class="tab" hidden>
+  <h2>Home</h2>
+  <p id="homeNow" class="muted small"></p>
+  <label for="homeLabel">Label</label><input id="homeLabel" type="text" placeholder="Home">
+  <label for="homeCoords">Coordinates <span class="muted small">(or use your location)</span></label><input id="homeCoords" type="text" placeholder="12.97, 77.59" inputmode="decimal">
+  <div class="row"><button id="homeSet" type="button">Save coordinates</button><button id="homeHere" type="button">Use my location</button></div>
+  <h2>Other areas</h2>
+  <ul id="areaList" class="list"></ul>
+  <div class="grid2"><div><label for="areaLabel">Name</label><input id="areaLabel" type="text" placeholder="Koramangala"></div><div><label for="areaCoords">Coordinates</label><input id="areaCoords" type="text" placeholder="12.93, 77.62"></div></div>
+  <div class="row"><button id="areaAdd" type="button">Add area</button></div>
+  <h2>Google key</h2>
+  <p class="small muted">Optional. With a key you get ratings, reviews and hours; without one the app uses free OpenStreetMap data. Restrict the key to this site's address and to Places API (New), and set a daily cap. It is stored only on this phone.</p>
+  <label for="gkey">Maps JavaScript API key</label><input id="gkey" type="password" autocomplete="off">
+  <div class="row"><button id="gkeySave" type="button">Save key</button></div>
+  <p id="usage" class="small muted"></p>
+  <h2>Privacy</h2>
+  <p class="small">No account, no analytics, no AI. Searches send only the search words and a map point to Google or OpenStreetMap. Your lists, verdicts, budget and occasion never leave this phone.</p>
+  <button id="wipe" type="button" class="ghost">Delete all my data</button>
+</section>
+</main>
+
+<div id="beenDlg" class="dlg" hidden>
+  <form id="beenForm">
+    <h2 id="bdName" style="margin-top:0"></h2>
+    <div class="grid2">
+      <div><label for="bdVerdict">Verdict</label><select id="bdVerdict"><option>Love</option><option selected>Fine</option><option>Skip</option></select></div>
+      <div><label for="bdDate">Date</label><input id="bdDate" type="date"></div>
+    </div>
+    <label for="bdWith">Went with <span class="muted small">(optional)</span></label><input id="bdWith" type="text">
+    <label for="bdNotes">Notes <span class="muted small">(dishes, what to skip)</span></label><textarea id="bdNotes" rows="3"></textarea>
+    <div class="row"><button type="submit" class="primary" style="width:auto;margin-top:8px">Save</button><button id="bdCancel" type="button" class="ghost">Cancel</button></div>
+  </form>
+</div>
+<div id="toast" role="status" hidden></div>
+<nav aria-label="Sections"><button type="button" data-tab="pick" aria-current="page">Pick</button><button type="button" data-tab="tracker">My places</button><button type="button" data-tab="settings">Settings</button></nav>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
